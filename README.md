@@ -23,14 +23,14 @@ python3 app.py
 Example output:
 
 ```
-Ping... 14.2 ms (jitter 1.8 ms)
-Download... 187.32 Mbps
-Upload... 42.10 Mbps
+Ping... 304.4 ms (jitter 557.3 ms)
+Download... 609.51 Mbps
+Upload... 110.01 Mbps
 
 Summary
-  Ping:     14.2 ms
-  Download: 187.32 Mbps
-  Upload:   42.10 Mbps
+  Ping:     304.4 ms
+  Download: 609.51 Mbps
+  Upload:   110.01 Mbps
 ```
 
 ### Options
