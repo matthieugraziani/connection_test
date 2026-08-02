@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 from __future__ import annotations
 
 import argparse
@@ -15,7 +14,6 @@ DOWNLOAD_REQUEST_SIZE = 50_000_000    # ask for 50 MB per download request
 UPLOAD_PAYLOAD_SIZE = 2_000_000       # send 2 MB per upload request
 NETWORK_ERRORS = (urllib.error.URLError, OSError)
 
-
 def _open(url: str, data: bytes | None = None, timeout: int = 20):
     req = urllib.request.Request(
         url,
@@ -26,9 +24,7 @@ def _open(url: str, data: bytes | None = None, timeout: int = 20):
         req.add_header("Content-Type", "application/octet-stream")
     return urllib.request.urlopen(req, timeout=timeout)
 
-
 def measure_ping(samples: int = 10) -> dict | None:
-    """Round-trip time to the test server, in milliseconds."""
     times = []
     url = f"{BASE_URL}/__down?bytes=0"
     for _ in range(samples):
@@ -48,7 +44,6 @@ def measure_ping(samples: int = 10) -> dict | None:
         "jitter_ms": round(statistics.pstdev(times), 1) if len(times) > 1 else 0.0,
     }
 
-
 def _download_worker(stop_at: float) -> int:
     total = 0
     url = f"{BASE_URL}/__down?bytes={DOWNLOAD_REQUEST_SIZE}"
@@ -64,11 +59,7 @@ def _download_worker(stop_at: float) -> int:
             break
     return total
 
-
 def measure_download(duration: float = 6.0, connections: int = 4) -> float:
-    """Returns download speed in Mbps, using several parallel streams for
-    a fixed duration (closer to how real speed tests measure sustained
-    throughput than a single fixed-size download)."""
     stop_at = time.perf_counter() + duration
     start = time.perf_counter()
     with concurrent.futures.ThreadPoolExecutor(max_workers=connections) as pool:
@@ -76,7 +67,6 @@ def measure_download(duration: float = 6.0, connections: int = 4) -> float:
         total_bytes = sum(f.result() for f in futures)
     elapsed = time.perf_counter() - start
     return (total_bytes * 8 / elapsed / 1_000_000) if elapsed > 0 else 0.0
-
 
 def _upload_worker(stop_at: float) -> int:
     payload = b"0" * UPLOAD_PAYLOAD_SIZE
@@ -91,9 +81,7 @@ def _upload_worker(stop_at: float) -> int:
             break
     return total
 
-
 def measure_upload(duration: float = 6.0, connections: int = 2) -> float:
-    """Returns upload speed in Mbps, using several parallel streams."""
     stop_at = time.perf_counter() + duration
     start = time.perf_counter()
     with concurrent.futures.ThreadPoolExecutor(max_workers=connections) as pool:
@@ -101,7 +89,6 @@ def measure_upload(duration: float = 6.0, connections: int = 2) -> float:
         total_bytes = sum(f.result() for f in futures)
     elapsed = time.perf_counter() - start
     return (total_bytes * 8 / elapsed / 1_000_000) if elapsed > 0 else 0.0
-
 
 def run(duration: float, connections: int, verbose: bool) -> dict:
     results: dict = {}
@@ -126,7 +113,6 @@ def run(duration: float, connections: int, verbose: bool) -> dict:
         print(f"{results['upload_mbps']} Mbps")
 
     return results
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -156,7 +142,6 @@ def main() -> None:
         print(f"  Ping:     {results['ping']['avg_ms']} ms" if results["ping"] else "  Ping:     n/a")
         print(f"  Download: {results['download_mbps']} Mbps")
         print(f"  Upload:   {results['upload_mbps']} Mbps")
-
 
 if __name__ == "__main__":
     main()
