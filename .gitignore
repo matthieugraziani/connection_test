@@ -11,4 +11,4 @@ env/
 .mypy_cache/
 .pytest_cache/
 .DS_Store
-.ruuf_cache/
+.ruff_cache/
