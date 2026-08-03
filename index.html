@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="A dependency-free network speed test that runs entirely in your browser, no speedtest library involved.">
+<title>NETSPEC — Network Speed Test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bp-navy: #0E2A4C;
+    --bp-navy-deep: #081B30;
+    --bp-line: #3E6288;
+    --bp-line-soft: #24405C;
+    --bp-paper: #EAF3FB;
+    --bp-paper-dim: #8FACC7;
+    --signal-copper: #E8934A;
+    --signal-copper-bright: #FFB374;
+    --signal-cyan: #6FE3D6;
+    --font-display: 'Space Grotesk', -apple-system, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--bp-navy);
+    color: var(--bp-paper);
+  }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 16px;
+    position: relative;
+    font-family: var(--font-mono);
+    overflow-x: hidden;
+  }
+
+  .grid-backdrop {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--bp-line-soft) 1px, transparent 1px),
+      linear-gradient(90deg, var(--bp-line-soft) 1px, transparent 1px);
+    background-size: 34px 34px;
+    opacity: 0.4;
+    -webkit-mask-image: radial-gradient(ellipse at center, black 0%, transparent 72%);
+    mask-image: radial-gradient(ellipse at center, black 0%, transparent 72%);
+    pointer-events: none;
+  }
+
+  .panel {
+    position: relative;
+    width: 100%;
+    max-width: 720px;
+    border: 1px solid var(--bp-line);
+    background: linear-gradient(180deg, rgba(234,243,251,0.035), rgba(234,243,251,0) 40%);
+    padding: 40px clamp(20px, 5vw, 56px) 22px;
+    animation: panel-in 0.7s ease-out both;
+  }
+
+  @keyframes panel-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .reg-mark { position: absolute; width: 18px; height: 18px; pointer-events: none; }
+  .reg-mark::before, .reg-mark::after { content: ''; position: absolute; background: var(--bp-line); }
+  .reg-mark::before { width: 100%; height: 1px; top: 50%; }
+  .reg-mark::after { width: 1px; height: 100%; left: 50%; }
+  .reg-mark.tl { top: -9px; left: -9px; }
+  .reg-mark.tr { top: -9px; right: -9px; }
+  .reg-mark.bl { bottom: -9px; left: -9px; }
+  .reg-mark.br { bottom: -9px; right: -9px; }
+
+  .eyebrow {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    color: var(--signal-copper);
+    margin-bottom: 12px;
+  }
+
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(24px, 4.2vw, 32px);
+    line-height: 1.15;
+    margin: 0 0 30px;
+    letter-spacing: -0.01em;
+  }
+
+  .scope {
+    position: relative;
+    border: 1px solid var(--bp-line);
+    background: var(--bp-navy-deep);
+    margin-bottom: 26px;
+  }
+
+  #trace {
+    display: block;
+    width: 100%;
+    height: 170px;
+  }
+
+  .scope-readout {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--bp-paper-dim);
+    pointer-events: none;
+  }
+
+  #liveValue {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--signal-copper-bright);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+
+  .run-btn {
+    display: block;
+    width: 100%;
+    padding: 16px;
+    background: transparent;
+    border: 1px solid var(--signal-copper);
+    color: var(--signal-copper);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+    margin-bottom: 32px;
+  }
+  .run-btn:hover:not(:disabled) { background: var(--signal-copper); color: var(--bp-navy-deep); }
+  .run-btn:active:not(:disabled) { transform: translateY(1px); }
+  .run-btn:disabled { opacity: 0.45; cursor: default; }
+  .run-btn:focus-visible { outline: 2px solid var(--signal-cyan); outline-offset: 3px; }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--bp-line);
+    border: 1px solid var(--bp-line);
+    margin-bottom: 18px;
+  }
+
+  .metric {
+    background: var(--bp-navy);
+    padding: 18px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+    text-align: center;
+  }
+
+  .metric-label { font-size: 10.5px; letter-spacing: 0.14em; color: var(--bp-paper-dim); }
+
+  .metric-value {
+    font-family: var(--font-display);
+    font-size: clamp(21px, 5vw, 28px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--bp-paper);
+  }
+
+  .metric-unit { font-size: 10.5px; color: var(--bp-paper-dim); }
+
+  .status {
+    min-height: 16px;
+    font-size: 12px;
+    color: var(--bp-paper-dim);
+    text-align: center;
+    margin: 0 0 22px;
+  }
+  .status.error { color: var(--signal-copper-bright); }
+
+  .title-block {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    justify-content: space-between;
+    border-top: 1px solid var(--bp-line-soft);
+    padding-top: 14px;
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    color: var(--bp-paper-dim);
+  }
+  .title-block a { color: var(--bp-paper-dim); }
+
+  @media (max-width: 480px) {
+    .metrics { grid-template-columns: 1fr; }
+    .title-block { flex-direction: column; gap: 4px; }
+    .scope-readout { font-size: 10px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .panel { animation: none; }
+    .run-btn { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="grid-backdrop" aria-hidden="true"></div>
+
+<main class="panel">
+  <span class="reg-mark tl" aria-hidden="true"></span>
+  <span class="reg-mark tr" aria-hidden="true"></span>
+  <span class="reg-mark bl" aria-hidden="true"></span>
+  <span class="reg-mark br" aria-hidden="true"></span>
+
+  <span class="eyebrow">NETSPEC · NO-DEPENDENCY THROUGHPUT TEST</span>
+  <h1>Connection Test</h1>
+
+  <div class="scope">
+    <canvas id="trace" aria-hidden="true"></canvas>
+    <div class="scope-readout">
+      <span id="phaseLabel">STANDBY</span>
+      <span id="liveValue"></span>
+    </div>
+  </div>
+
+  <button id="runBtn" class="run-btn" type="button">[ RUN TEST ]</button>
+
+  <div class="metrics" role="group" aria-label="Results">
+    <div class="metric">
+      <span class="metric-label">PING</span>
+      <span class="metric-value" id="pingValue">—</span>
+      <span class="metric-unit">ms</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">DOWNLOAD</span>
+      <span class="metric-value" id="downloadValue">—</span>
+      <span class="metric-unit">Mbps</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">UPLOAD</span>
+      <span class="metric-value" id="uploadValue">—</span>
+      <span class="metric-unit">Mbps</span>
+    </div>
+  </div>
+
+  <p class="status" id="statusMsg" role="status" aria-live="polite"></p>
+
+  <footer class="title-block">
+    <span>SERVER · speed.cloudflare.com</span>
+    <span>ENGINE · vanilla JS, zero deps</span>
+    <span>REV A</span>
+  </footer>
+</main>
+
+<noscript>This tool needs JavaScript enabled to run the speed test.</noscript>
+
+<script>
+(() => {
+  'use strict';
+
+  const BASE_URL = 'https://speed.cloudflare.com';
+  const PING_SAMPLES = 10;
+  const TEST_DURATION_MS = 6000;
+  const DOWNLOAD_CONNECTIONS = 4;
+  const UPLOAD_CONNECTIONS = 2;
+  const DOWNLOAD_REQUEST_BYTES = 25_000_000;
+  const UPLOAD_PAYLOAD_BYTES = 2_000_000;
+  const TRACE_POINTS = 90;
+
+  const els = {
+    runBtn: document.getElementById('runBtn'),
+    phaseLabel: document.getElementById('phaseLabel'),
+    liveValue: document.getElementById('liveValue'),
+    pingValue: document.getElementById('pingValue'),
+    downloadValue: document.getElementById('downloadValue'),
+    uploadValue: document.getElementById('uploadValue'),
+    status: document.getElementById('statusMsg'),
+    canvas: document.getElementById('trace'),
+  };
+
+  const ctx = els.canvas.getContext('2d');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let trace = new Array(TRACE_POINTS).fill(0);
+  let traceMax = 20;
+  let traceColorVar = '--bp-line';
+  let idleRaf = null;
+  let running = false;
+
+  function css(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = els.canvas.getBoundingClientRect();
+    els.canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    els.canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawTrace();
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function drawGrid(w, h) {
+    ctx.strokeStyle = css('--bp-line-soft');
+    ctx.lineWidth = 1;
+    const step = 20;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += step) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, h); }
+    for (let y = 0; y <= h; y += step) { ctx.moveTo(0, y + 0.5); ctx.lineTo(w, y + 0.5); }
+    ctx.stroke();
+    ctx.strokeStyle = css('--bp-line');
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2 + 0.5);
+    ctx.lineTo(w, h / 2 + 0.5);
+    ctx.stroke();
+  }
+
+  function drawTrace() {
+    const rect = els.canvas.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    if (!w || !h) return;
+    ctx.clearRect(0, 0, w, h);
+    drawGrid(w, h);
+
+    const color = css(traceColorVar);
+    ctx.beginPath();
+    const stepX = w / (trace.length - 1);
+    trace.forEach((v, i) => {
+      const x = i * stepX;
+      const y = h - 10 - (Math.min(v, traceMax) / traceMax) * (h - 20);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    if (!reduceMotion) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 6;
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  function pushTrace(v) {
+    trace.push(v);
+    trace.shift();
+    traceMax = Math.max(traceMax * 0.96, v * 1.15, 10);
+    drawTrace();
+  }
+
+  function idleTick(t) {
+    if (!running) {
+      if (!reduceMotion) {
+        const breathe = 4 + Math.sin(t / 900) * 3;
+        trace = trace.map(() => breathe);
+      } else {
+        trace = trace.map(() => 4);
+      }
+      drawTrace();
+    }
+    idleRaf = requestAnimationFrame(idleTick);
+  }
+
+  async function fetchOnce(url, opts) {
+    const resp = await fetch(url, Object.assign({ cache: 'no-store' }, opts));
+    return resp;
+  }
+
+  async function measurePing(samples) {
+    const times = [];
+    for (let i = 0; i < samples; i++) {
+      const start = performance.now();
+      try {
+        const resp = await fetchOnce(`${BASE_URL}/__down?bytes=0&cb=${Math.random()}`);
+        await resp.arrayBuffer();
+      } catch (e) { continue; }
+      times.push(performance.now() - start);
+    }
+    if (!times.length) return null;
+    const avg = times.reduce((a, b) => a + b, 0) / times.length;
+    const variance = times.reduce((a, b) => a + (b - avg) ** 2, 0) / times.length;
+    return { min: Math.min(...times), avg, max: Math.max(...times), jitter: Math.sqrt(variance) };
+  }
+
+  function randomPayload(size) {
+    const buf = new Uint8Array(size);
+    for (let i = 0; i < size; i++) buf[i] = (Math.random() * 256) | 0;
+    return buf;
+  }
+
+  async function downloadWorker(stopAt, onBytes) {
+    let total = 0;
+    const url = `${BASE_URL}/__down?bytes=${DOWNLOAD_REQUEST_BYTES}`;
+    while (performance.now() < stopAt) {
+      try {
+        const resp = await fetchOnce(`${url}&cb=${Math.random()}`);
+        const reader = resp.body.getReader();
+        while (performance.now() < stopAt) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.length;
+          onBytes(value.length);
+        }
+        reader.cancel().catch(() => {});
+      } catch (e) { break; }
+    }
+    return total;
+  }
+
+  async function uploadWorker(stopAt, payload, onBytes) {
+    let total = 0;
+    while (performance.now() < stopAt) {
+      try {
+        await fetchOnce(`${BASE_URL}/__up`, { method: 'POST', body: payload });
+        total += payload.byteLength;
+        onBytes(payload.byteLength);
+      } catch (e) { break; }
+    }
+    return total;
+  }
+
+  function measureThroughput(kind, durationMs, connections, onTick) {
+    const stopAt = performance.now() + durationMs;
+    let total = 0;
+    const onBytes = (n) => { total += n; };
+
+    let lastTime = performance.now();
+    let lastBytes = 0;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      const dt = (now - lastTime) / 1000;
+      const db = total - lastBytes;
+      if (dt > 0) onTick((db * 8) / dt / 1_000_000);
+      lastTime = now;
+      lastBytes = total;
+    }, 180);
+
+    let workers;
+    if (kind === 'download') {
+      workers = Array.from({ length: connections }, () => downloadWorker(stopAt, onBytes));
+    } else {
+      const payload = randomPayload(UPLOAD_PAYLOAD_BYTES);
+      workers = Array.from({ length: connections }, () => uploadWorker(stopAt, payload, onBytes));
+    }
+
+    return Promise.all(workers).then(() => {
+      clearInterval(timer);
+      return (total * 8) / (durationMs / 1000) / 1_000_000;
+    });
+  }
+
+  function setPhase(label, colorVar) {
+    els.phaseLabel.textContent = label;
+    if (colorVar) traceColorVar = colorVar;
+  }
+
+  async function runTest() {
+    running = true;
+    els.runBtn.disabled = true;
+    els.runBtn.textContent = '[ TESTING… ]';
+    els.status.textContent = '';
+    els.status.classList.remove('error');
+    els.pingValue.textContent = '—';
+    els.downloadValue.textContent = '—';
+    els.uploadValue.textContent = '—';
+    trace = new Array(TRACE_POINTS).fill(0);
+
+    try {
+      setPhase('MEASURING LATENCY', '--bp-paper-dim');
+      const ping = await measurePing(PING_SAMPLES);
+
+      setPhase('DOWNLOAD', '--signal-copper');
+      trace = new Array(TRACE_POINTS).fill(0);
+      const down = await measureThroughput('download', TEST_DURATION_MS, DOWNLOAD_CONNECTIONS, (mbps) => {
+        pushTrace(mbps);
+        els.liveValue.textContent = `${mbps.toFixed(1)} Mbps`;
+      });
+
+      setPhase('UPLOAD', '--signal-cyan');
+      trace = new Array(TRACE_POINTS).fill(0);
+      const up = await measureThroughput('upload', TEST_DURATION_MS, UPLOAD_CONNECTIONS, (mbps) => {
+        pushTrace(mbps);
+        els.liveValue.textContent = `${mbps.toFixed(1)} Mbps`;
+      });
+
+      const reachable = ping || down > 0 || up > 0;
+      if (!reachable) throw new Error('unreachable');
+
+      els.pingValue.textContent = ping ? ping.avg.toFixed(1) : 'n/a';
+      els.downloadValue.textContent = down.toFixed(1);
+      els.uploadValue.textContent = up.toFixed(1);
+      els.liveValue.textContent = '';
+      setPhase('DONE', '--bp-line');
+      els.status.textContent = `Test complete — ping ${ping ? ping.avg.toFixed(1) + ' ms' : 'n/a'}, `
+        + `download ${down.toFixed(1)} Mbps, upload ${up.toFixed(1)} Mbps.`;
+    } catch (e) {
+      setPhase('STANDBY', '--bp-line');
+      els.liveValue.textContent = '';
+      els.status.textContent = "Couldn't reach the test server. Check your connection and try again — "
+        + 'this can also happen if Cloudflare briefly changes its CORS headers on these endpoints.';
+      els.status.classList.add('error');
+    } finally {
+      running = false;
+      els.runBtn.disabled = false;
+      els.runBtn.textContent = '[ RUN AGAIN ]';
+    }
+  }
+
+  els.runBtn.addEventListener('click', runTest);
+  resizeCanvas();
+  requestAnimationFrame(idleTick);
+})();
+</script>
+</body>
+</html>
